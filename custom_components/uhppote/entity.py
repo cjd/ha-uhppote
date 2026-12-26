@@ -2,11 +2,24 @@
 
 from __future__ import annotations
 
+from homeassistant.core import Context, HomeAssistant
 from homeassistant.helpers.device_registry import CONNECTION_NETWORK_MAC, DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN, MANUFACTURER, MODEL_CONTROLLER, MODEL_DOOR
 from .coordinator import UhppoteCoordinator
+
+
+async def async_resolve_actor(
+    hass: HomeAssistant, context: Context | None
+) -> str | None:
+    """Resolve Home Assistant user display name for a service/entity action context."""
+    if context is None or not context.user_id:
+        return None
+    user = await hass.auth.async_get_user(context.user_id)
+    if user is None:
+        return None
+    return user.name or None
 
 
 class UhppoteControllerEntity(CoordinatorEntity[UhppoteCoordinator]):

@@ -12,7 +12,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import DOOR_MODE_CONTROLLED, DOOR_MODE_NORMALLY_OPEN
 from .coordinator import UhppoteCoordinator
-from .entity import UhppoteDoorEntity
+from .entity import UhppoteDoorEntity, async_resolve_actor
 from .protocol import UhppoteError
 
 
@@ -66,8 +66,9 @@ class UhppoteDoorLock(UhppoteDoorEntity, LockEntity):
 
     async def async_unlock(self, **kwargs: Any) -> None:
         """Send momentary remote unlock pulse (0x40)."""
+        actor = await async_resolve_actor(self.hass, self._context)
         try:
-            ok = await self.coordinator.async_open_door(self.door)
+            ok = await self.coordinator.async_open_door(self.door, actor=actor)
         except UhppoteError as err:
             raise HomeAssistantError(str(err)) from err
         if not ok:
@@ -80,9 +81,10 @@ class UhppoteDoorLock(UhppoteDoorEntity, LockEntity):
         data = self.coordinator.data
         door_state = data.doors.get(self.door) if data else None
         if door_state is not None and door_state.mode == DOOR_MODE_NORMALLY_OPEN:
+            actor = await async_resolve_actor(self.hass, self._context)
             try:
                 await self.coordinator.async_set_door_mode(
-                    self.door, DOOR_MODE_CONTROLLED
+                    self.door, DOOR_MODE_CONTROLLED, actor=actor
                 )
             except UhppoteError as err:
                 raise HomeAssistantError(str(err)) from err

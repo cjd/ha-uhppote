@@ -20,7 +20,13 @@ HACS-compatible Home Assistant custom integration for 4-door **UHPPOTE / WGACCES
   - Exposes `RTC Fault` problem binary sensor, `Clock Drift` sensor, `Controller Time` sensor, and manual `Sync Clock` button.
 - **Card ID → Name Mapping & Services:**
   - Reads optional `/config/uhppote_cards.yaml` (auto-reloaded on file change; read-only lookup, never auto-writes to boards).
-  - Services: `uhppote.open_door`, `uhppote.sync_clock`, `uhppote.put_card`, `uhppote.delete_card`, `uhppote.get_cards`, `uhppote.sync_cards`, `uhppote.export_cards`.
+  - Services: `uhppote.open_door`, `uhppote.sync_clock`, `uhppote.put_card`, `uhppote.delete_card`, `uhppote.get_cards`, `uhppote.sync_cards`, `uhppote.export_cards`, `uhppote.set_card_name`.
+- **Bundled Lovelace Custom Card (`custom:uhppote-door-card`):**
+  - Served automatically at `/uhppote/uhppote-card.js` — no manual dashboard resource setup required.
+  - **`Doors & Log` tab:** Shows every configured door with live lock/mode state, momentary Unlock, Hold Open/Lock toggle, mode selector, and a unified live **Activity Log** covering unlocks/locks, mode changes, and granted/denied card swipes (with cardholder name, card ID, door, reason, actor, and filters).
+  - **`Manage` tab (admin-only, enforced on backend):**
+    - **Cards & People:** Link person names (with Home Assistant `person.*` autocomplete) to card IDs, add/edit/remove cards across controllers with per-door checkboxes, and sync cards between boards.
+    - **Doors & Controllers:** Add/rename/configure/remove door channels (1–4), edit unlock delay and mode, sync controller clocks, and discover/add/remove controllers.
 
 ## Known Hardware Quirks Handled
 
@@ -30,7 +36,14 @@ HACS-compatible Home Assistant custom integration for 4-door **UHPPOTE / WGACCES
 
 ## Installation
 
-### HACS (Recommended)
+### Home Assistant Marketplace (2026.11+)
+
+1. Open **Settings → Marketplace** in Home Assistant.
+2. Select **Add from link** (top-right).
+3. Enter `https://github.com/cjd/ha-uhppote` (category: **Integration**) and confirm.
+4. Install **UHPPOTE Access Control** and restart Home Assistant.
+
+### Legacy HACS
 
 1. Open **HACS → Integrations** in Home Assistant.
 2. Open the menu (⋮) → **Custom repositories**.
@@ -46,6 +59,23 @@ HACS-compatible Home Assistant custom integration for 4-door **UHPPOTE / WGACCES
 
 1. Go to **Settings → Devices & Services → Add Integration → UHPPOTE Access Control**.
 2. Discover controllers on the LAN or enter an IP address directly, confirm enabled doors and names.
+
+## Dashboard Custom Card
+
+The integration automatically registers `custom:uhppote-door-card` (also available in the dashboard card picker as **UHPPOTE Door Control**):
+
+```yaml
+type: custom:uhppote-door-card
+title: Door Access Control
+show_admin_tab: true
+log_limit: 50
+group_by_controller: true
+# controller_filter:
+#   - 400000001
+```
+
+- Non-admin users only see the **Doors & Log** tab. All management WebSocket commands require Home Assistant admin privileges.
+- Use **Load Board History** (admin) on the Activity Log to backfill recent hardware events from controller `0xB0` buffers.
 
 ## Card Name Map (`/config/uhppote_cards.yaml`)
 

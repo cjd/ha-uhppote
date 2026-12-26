@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 DOMAIN = "uhppote"
+INTEGRATION_VERSION = "0.2.0"
+FRONTEND_URL_BASE = "/uhppote"
+CARD_JS_FILENAME = "uhppote-card.js"
 MANUFACTURER = "UHPPOTE / WGACCESS"
 MODEL_CONTROLLER = "UT0311-L04 (4-Door)"
 MODEL_DOOR = "Door Channel"
@@ -18,6 +21,8 @@ DEFAULT_PIN = 0
 DEFAULT_CARD_END_DATE = "2029-12-31"
 CARDS_YAML_FILENAME = "uhppote_cards.yaml"
 BUS_EVENT_SWIPE = "uhppote_swipe"
+BUS_EVENT_ACTIVITY = "uhppote_activity"
+MAX_ACTIVITY_ENTRIES = 500
 
 CONF_HOST = "host"
 CONF_PORT = "port"

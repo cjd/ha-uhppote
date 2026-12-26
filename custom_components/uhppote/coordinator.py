@@ -15,6 +15,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
+from .activity_log import ActivityLogStore
 from .cards_store import CardsStore
 from .const import (
     ALL_DOORS,
@@ -34,6 +35,9 @@ from .const import (
     DEFAULT_PORT,
     DOMAIN,
     DOOR_CONFIG_REFRESH_SECONDS,
+    DOOR_MODE_CONTROLLED,
+    DOOR_MODE_NORMALLY_CLOSED,
+    DOOR_MODE_NORMALLY_OPEN,
     MAX_EVENT_GAP_JUMP,
     MAX_EVENTS_PER_POLL,
 )
@@ -74,9 +78,11 @@ class UhppoteCoordinator(DataUpdateCoordinator[ControllerData]):
         hass: HomeAssistant,
         entry: ConfigEntry,
         cards_store: CardsStore,
+        activity_log: ActivityLogStore | None = None,
     ) -> None:
         self.entry = entry
         self.cards_store = cards_store
+        self.activity_log = activity_log
         self.host: str = entry.data[CONF_HOST]
         self.port: int = entry.data.get(CONF_PORT, DEFAULT_PORT)
         self.serial: int = int(entry.data[CONF_SERIAL])
@@ -137,6 +143,8 @@ class UhppoteCoordinator(DataUpdateCoordinator[ControllerData]):
         self._last_config_refresh: float = 0.0
         self._force_config_refresh = True
         self._last_clock_sync_attempt: float | None = None
+        self._prev_relay_state: dict[int, bool] = {}
+        self._ha_unlock_pending_relock: set[int] = set()
         self._swipe_listeners: dict[int, list[SwipeCallback]] = {}
         self._unsub_followups: list[CALLBACK_TYPE] = []
 
@@ -177,10 +185,11 @@ class UhppoteCoordinator(DataUpdateCoordinator[ControllerData]):
         await self._store.async_save({"last_seen_event_index": index})
 
     async def _seed_last_events_by_door(self, latest_index: int) -> None:
-        """Read up to the last 100 events once to populate Last Swipe sensors."""
+        """Read up to the last 100 events once to populate Last Swipe sensors and log."""
         if latest_index <= 0:
             return
         start = max(1, latest_index - 99)
+        recent_for_log: list[EventRecord] = []
         for idx in range(latest_index, start - 1, -1):
             try:
                 ev = await self.client.get_event(idx)
@@ -188,8 +197,51 @@ class UhppoteCoordinator(DataUpdateCoordinator[ControllerData]):
                 continue
             if 1 <= ev.door <= 4 and ev.door not in self._last_events_by_door:
                 self._last_events_by_door[ev.door] = ev
-            if len(self._last_events_by_door) >= 4:
+            if len(recent_for_log) < 30:
+                recent_for_log.append(ev)
+            if len(self._last_events_by_door) >= 4 and len(recent_for_log) >= 30:
                 break
+        if self.activity_log is not None:
+            for ev in reversed(recent_for_log):
+                self.activity_log.record_hardware_event(
+                    controller_serial=self.serial,
+                    controller_name=self.controller_name,
+                    door_name=self.door_name(ev.door) if 1 <= ev.door <= 4 else f"Door {ev.door}",
+                    event=ev,
+                    fire_bus=False,
+                )
+
+    async def async_fetch_recent_events(self, count: int = 30) -> int:
+        """Backfill up to the latest ``count`` hardware events into the activity log."""
+        if self.activity_log is None:
+            return 0
+        count = max(1, min(100, int(count)))
+        status = await self.client.get_status()
+        latest_idx = status.last_event.index
+        if latest_idx <= 0:
+            return 0
+        start = max(1, latest_idx - count + 1)
+        events: list[EventRecord] = []
+        for idx in range(start, latest_idx + 1):
+            if idx == latest_idx and status.last_event.index == latest_idx:
+                events.append(status.last_event)
+                continue
+            try:
+                events.append(await self.client.get_event(idx))
+            except UhppoteError:
+                continue
+        added = 0
+        for ev in events:
+            inserted = self.activity_log.record_hardware_event(
+                controller_serial=self.serial,
+                controller_name=self.controller_name,
+                door_name=self.door_name(ev.door) if 1 <= ev.door <= 4 else f"Door {ev.door}",
+                event=ev,
+                fire_bus=False,
+            )
+            if inserted is not None:
+                added += 1
+        return added
 
     async def _refresh_controller_config(self) -> None:
         doors: dict[int, DoorControlState] = {}
@@ -261,6 +313,15 @@ class UhppoteCoordinator(DataUpdateCoordinator[ControllerData]):
         if 1 <= event.door <= 4:
             self._last_events_by_door[event.door] = event
         cardholder = self.cards_store.get_name(event.card_id) if event.card_id else None
+
+        if self.activity_log is not None:
+            self.activity_log.record_hardware_event(
+                controller_serial=self.serial,
+                controller_name=self.controller_name,
+                door_name=self.door_name(event.door) if 1 <= event.door <= 4 else f"Door {event.door}",
+                event=event,
+                fire_bus=True,
+            )
 
         for cb in list(self._swipe_listeners.get(event.door, ())):
             cb(event, cardholder)
@@ -367,6 +428,25 @@ class UhppoteCoordinator(DataUpdateCoordinator[ControllerData]):
                 await self._refresh_controller_config()
 
             await self._process_events(status)
+            for door in ALL_DOORS:
+                active = status.relay_active(door)
+                if (
+                    door in self._ha_unlock_pending_relock
+                    and self._prev_relay_state.get(door, False)
+                    and not active
+                ):
+                    self._ha_unlock_pending_relock.discard(door)
+                    if self.activity_log is not None:
+                        self.activity_log.record_door_action(
+                            controller_serial=self.serial,
+                            controller_name=self.controller_name,
+                            door=door,
+                            door_name=self.door_name(door),
+                            kind="locked",
+                            reason="auto_relocked",
+                            detail="Auto-relocked",
+                        )
+                self._prev_relay_state[door] = active
         except UhppoteError as err:
             raise UpdateFailed(f"Error communicating with {self.host}: {err}") from err
 
@@ -380,10 +460,24 @@ class UhppoteCoordinator(DataUpdateCoordinator[ControllerData]):
             rtc_fault=status.rtc_fault,
         )
 
-    async def async_open_door(self, door: int) -> bool:
+    async def async_open_door(self, door: int, *, actor: str | None = None) -> bool:
         """Momentarily unlock door via 0x40 and schedule lock-state refresh."""
         ok = await self.client.open_door(door)
         delay = self._doors[door].delay_seconds if door in self._doors else 3
+        if ok:
+            self._ha_unlock_pending_relock.add(door)
+            self._prev_relay_state[door] = True
+            if self.activity_log is not None:
+                self.activity_log.record_door_action(
+                    controller_serial=self.serial,
+                    controller_name=self.controller_name,
+                    door=door,
+                    door_name=self.door_name(door),
+                    kind="unlocked",
+                    reason="remote_open",
+                    detail=f"Unlocked ({delay}s pulse)",
+                    actor=actor,
+                )
         await self.async_request_refresh()
 
         def _followup(_now: object) -> None:
@@ -395,7 +489,9 @@ class UhppoteCoordinator(DataUpdateCoordinator[ControllerData]):
             self._unsub_followups = self._unsub_followups[-16:]
         return ok
 
-    async def async_set_door_mode(self, door: int, mode: int) -> DoorControlState:
+    async def async_set_door_mode(
+        self, door: int, mode: int, *, actor: str | None = None
+    ) -> DoorControlState:
         """Change persistent door control mode (0x80), preserving delay."""
         current = self._doors.get(door)
         if current is None:
@@ -404,6 +500,35 @@ class UhppoteCoordinator(DataUpdateCoordinator[ControllerData]):
             door, mode, current.delay_seconds
         )
         self._doors[door] = updated
+        if self.activity_log is not None:
+            if mode == DOOR_MODE_NORMALLY_OPEN:
+                kind, reason, detail = (
+                    "unlocked",
+                    "mode_normally_open",
+                    "Held open (normally open)",
+                )
+            elif mode == DOOR_MODE_NORMALLY_CLOSED:
+                kind, reason, detail = (
+                    "locked",
+                    "mode_normally_closed",
+                    "Locked (normally closed)",
+                )
+            else:
+                kind, reason, detail = (
+                    "locked",
+                    "mode_controlled",
+                    "Locked (controlled)",
+                )
+            self.activity_log.record_door_action(
+                controller_serial=self.serial,
+                controller_name=self.controller_name,
+                door=door,
+                door_name=self.door_name(door),
+                kind=kind,
+                reason=reason,
+                detail=detail,
+                actor=actor,
+            )
         self._force_config_refresh = True
         await self.async_request_refresh()
         return updated

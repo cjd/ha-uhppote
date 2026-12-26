@@ -158,3 +158,25 @@ export_cards:
       required: false
       selector:
         text:
+
+set_card_name:
+  name: Set cardholder name
+  description: Link a person name to a card ID in uhppote_cards.yaml, or leave blank to remove the name mapping.
+  fields:
+    card_id:
+      name: Card ID
+      description: Numeric Wiegand card ID.
+      required: true
+      example: 1000001
+      selector:
+        number:
+          min: 1
+          max: 4294967294
+          mode: box
+    name:
+      name: Cardholder name
+      description: Person name to display for this card. Leave blank to clear the mapping.
+      required: false
+      example: "Jane Doe"
+      selector:
+        text:

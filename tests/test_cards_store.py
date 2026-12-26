@@ -63,6 +63,38 @@ class TestCardsStore(unittest.TestCase):
         )
         self.assertEqual(parsed, {111: "Carol", 222: "Dan"})
 
+    def test_get_all_names_and_remove_card_name(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "uhppote_cards.yaml"
+            store = cards_mod.CardsStore(path)
+            store.export_cards(
+                [
+                    proto.CardRecord(1000001, date(2025, 1, 1), date(2029, 12, 31)),
+                    proto.CardRecord(1000002, date(2025, 1, 1), date(2029, 12, 31)),
+                ]
+            )
+            store.update_card_name(1000001, "Alice Smith")
+            store.update_card_name(1000002, "Bob Jones")
+            self.assertEqual(
+                store.get_all_names(),
+                {1000001: "Alice Smith", 1000002: "Bob Jones"},
+            )
+
+            store.remove_card_name(1000001)
+            self.assertEqual(store.get_all_names(), {1000002: "Bob Jones"})
+            self.assertIsNone(store.get_name(1000001))
+
+            # Removing last entry leaves valid empty mapping.
+            store.remove_card_name(1000002)
+            self.assertEqual(store.get_all_names(), {})
+            raw = path.read_text(encoding="utf-8")
+            self.assertIn("cards:", raw)
+            self.assertIn("{}", raw)
+
+            # Removing absent entry is a safe no-op.
+            store.remove_card_name(9999999)
+            self.assertEqual(store.get_all_names(), {})
+
 
 if __name__ == "__main__":
     unittest.main()

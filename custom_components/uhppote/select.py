@@ -11,7 +11,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import DOOR_MODE_OPTIONS, NAME_TO_DOOR_MODE
 from .coordinator import UhppoteCoordinator
-from .entity import UhppoteDoorEntity
+from .entity import UhppoteDoorEntity, async_resolve_actor
 from .protocol import UhppoteError
 
 
@@ -55,9 +55,10 @@ class UhppoteDoorModeSelect(UhppoteDoorEntity, SelectEntity):
         """Write selected door control mode via 0x80, preserving delay."""
         if option not in NAME_TO_DOOR_MODE:
             raise HomeAssistantError(f"Unsupported door mode: {option}")
+        actor = await async_resolve_actor(self.hass, self._context)
         try:
             await self.coordinator.async_set_door_mode(
-                self.door, NAME_TO_DOOR_MODE[option]
+                self.door, NAME_TO_DOOR_MODE[option], actor=actor
             )
         except UhppoteError as err:
             raise HomeAssistantError(str(err)) from err

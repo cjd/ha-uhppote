@@ -85,9 +85,13 @@ def _doors_schema(
     return vol.Schema(fields)
 
 
-def _extract_door_options(user_input: dict[str, Any]) -> dict[str, Any]:
-    enabled = sorted({int(d) for d in user_input.get(CONF_ENABLED_DOORS, [])})
-    if not enabled:
+def _extract_door_options(
+    user_input: dict[str, Any], *, allow_empty: bool = False
+) -> dict[str, Any]:
+    enabled = sorted(
+        {int(d) for d in user_input.get(CONF_ENABLED_DOORS, []) if 1 <= int(d) <= 4}
+    )
+    if not enabled and not allow_empty:
         enabled = list(ALL_DOORS)
     door_names = {
         str(door): str(user_input.get(f"door_{door}_name", f"Door {door}")).strip()
@@ -128,6 +132,54 @@ class UhppoteConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     ) -> UhppoteOptionsFlow:
         """Return options flow handler."""
         return UhppoteOptionsFlow()
+
+    async def async_step_card_add(
+        self, user_input: dict[str, Any]
+    ) -> ConfigFlowResult:
+        """Create a config entry programmatically from the admin card WebSocket API."""
+        serial = int(user_input[CONF_SERIAL])
+        await self.async_set_unique_id(str(serial))
+        self._abort_if_unique_id_configured()
+        host = str(user_input[CONF_HOST]).strip()
+        port = int(user_input.get(CONF_PORT, DEFAULT_PORT))
+        name = str(user_input.get(CONF_NAME, "")).strip() or f"UHPPOTE {serial}"
+        enabled = sorted(
+            {
+                int(d)
+                for d in user_input.get(CONF_ENABLED_DOORS, list(ALL_DOORS))
+                if 1 <= int(d) <= 4
+            }
+        )
+        raw_names = user_input.get(CONF_DOOR_NAMES, {})
+        door_names = {
+            str(door): str(raw_names.get(str(door), raw_names.get(door, f"Door {door}"))).strip()
+            or f"Door {door}"
+            for door in ALL_DOORS
+        }
+        return self.async_create_entry(
+            title=name,
+            data={
+                CONF_HOST: host,
+                CONF_PORT: port,
+                CONF_SERIAL: serial,
+                CONF_NAME: name,
+            },
+            options={
+                CONF_ENABLED_DOORS: enabled,
+                CONF_DOOR_NAMES: door_names,
+                CONF_POLL_INTERVAL: float(
+                    user_input.get(CONF_POLL_INTERVAL, DEFAULT_POLL_INTERVAL)
+                ),
+                CONF_AUTO_CLOCK_SYNC: bool(
+                    user_input.get(CONF_AUTO_CLOCK_SYNC, True)
+                ),
+                CONF_CLOCK_DRIFT_THRESHOLD: int(
+                    user_input.get(
+                        CONF_CLOCK_DRIFT_THRESHOLD, DEFAULT_CLOCK_DRIFT_THRESHOLD
+                    )
+                ),
+            },
+        )
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
@@ -291,7 +343,7 @@ class UhppoteOptionsFlow(config_entries.OptionsFlowWithReload):
         if user_input is not None:
             return self.async_create_entry(
                 title="",
-                data=_extract_door_options(user_input),
+                data=_extract_door_options(user_input, allow_empty=True),
             )
 
         opts = self.config_entry.options

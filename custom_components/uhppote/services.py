@@ -26,6 +26,7 @@ SERVICE_DELETE_CARD = "delete_card"
 SERVICE_GET_CARDS = "get_cards"
 SERVICE_SYNC_CARDS = "sync_cards"
 SERVICE_EXPORT_CARDS = "export_cards"
+SERVICE_SET_CARD_NAME = "set_card_name"
 
 ALL_SERVICES = (
     SERVICE_OPEN_DOOR,
@@ -35,6 +36,7 @@ ALL_SERVICES = (
     SERVICE_GET_CARDS,
     SERVICE_SYNC_CARDS,
     SERVICE_EXPORT_CARDS,
+    SERVICE_SET_CARD_NAME,
 )
 
 
@@ -274,6 +276,15 @@ def async_register_services(hass: HomeAssistant) -> None:
             "count": len(cards),
         }
 
+    async def handle_set_card_name(call: ServiceCall) -> None:
+        card_id = int(call.data["card_id"])
+        name = str(call.data.get("name", "")).strip()
+        store = _get_cards_store(hass)
+        if name:
+            await hass.async_add_executor_job(store.update_card_name, card_id, name)
+        else:
+            await hass.async_add_executor_job(store.remove_card_name, card_id)
+
     hass.services.async_register(
         DOMAIN,
         SERVICE_OPEN_DOOR,
@@ -349,6 +360,19 @@ def async_register_services(hass: HomeAssistant) -> None:
         handle_export_cards,
         schema=vol.Schema({vol.Optional("source_controller"): str}),
         supports_response=SupportsResponse.OPTIONAL,
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_SET_CARD_NAME,
+        handle_set_card_name,
+        schema=vol.Schema(
+            {
+                vol.Required("card_id"): vol.All(
+                    vol.Coerce(int), vol.Range(min=1, max=0xFFFFFFFE)
+                ),
+                vol.Optional("name", default=""): str,
+            }
+        ),
     )
 
 

@@ -231,6 +231,11 @@ class CardsStore:
         name = self._names.get(card_id, "").strip()
         return name or None
 
+    def get_all_names(self) -> dict[int, str]:
+        """Return a copy of all mapped card ID -> name entries."""
+        self.reload()
+        return dict(self._names)
+
     def get_display_name(self, card_id: int) -> str:
         """Return mapped name if present, else string card ID."""
         if card_id == 0:
@@ -287,6 +292,44 @@ class CardsStore:
             if not has_cards_header:
                 new_lines.append("cards:")
             new_lines.append(f"  {card_id}: {_quote_yaml_string(name)}")
+
+        atomic_write_text(self.path, "\n".join(new_lines) + "\n", mode=0o644)
+        self.reload(force=True)
+        return self.path
+
+    def remove_card_name(self, card_id: int) -> Path:
+        """Remove a single card ID entry from uhppote_cards.yaml, preserving others."""
+        if not self.path.exists():
+            return self.path
+
+        text = self.path.read_text(encoding="utf-8")
+        lines = text.splitlines()
+        new_lines: list[str] = []
+        prefix_target = f"{card_id}:"
+        removed = False
+        has_cards_header = False
+        remaining_entries = 0
+
+        for raw_line in lines:
+            stripped = raw_line.strip()
+            if stripped == "cards:" and raw_line.startswith("cards:"):
+                has_cards_header = True
+                new_lines.append(raw_line)
+                continue
+            if stripped.startswith(prefix_target):
+                removed = True
+                continue
+            if stripped == "{}" and has_cards_header:
+                continue
+            new_lines.append(raw_line)
+            if stripped and not stripped.startswith("#") and ":" in stripped:
+                remaining_entries += 1
+
+        if not removed:
+            return self.path
+
+        if has_cards_header and remaining_entries == 0:
+            new_lines.append("  {}")
 
         atomic_write_text(self.path, "\n".join(new_lines) + "\n", mode=0o644)
         self.reload(force=True)

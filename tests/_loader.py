@@ -21,3 +21,9 @@ def load_modules():
     protocol = importlib.import_module(f"{PKG_NAME}.protocol")
     cards_store = importlib.import_module(f"{PKG_NAME}.cards_store")
     return const, protocol, cards_store
+
+
+def load_activity_log():
+    """Return standalone activity_log module without importing Home Assistant."""
+    load_modules()
+    return importlib.import_module(f"{PKG_NAME}.activity_log")
