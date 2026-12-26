@@ -1,0 +1,160 @@
+open_door:
+  name: Open door
+  description: Remotely trigger a momentary unlock pulse (0x40) on a door channel.
+  fields:
+    controller:
+      name: Controller
+      description: Controller serial number, name, or IP address.
+      required: true
+      example: "192.0.2.10"
+      selector:
+        text:
+    door:
+      name: Door
+      description: Door channel number (1-4).
+      required: true
+      example: 1
+      selector:
+        number:
+          min: 1
+          max: 4
+          mode: box
+
+sync_clock:
+  name: Sync clock
+  description: Synchronize controller RTC clock(s) to Home Assistant local time.
+  fields:
+    controller:
+      name: Controller
+      description: Optional controller serial number, name, or IP. Omit to sync all controllers.
+      required: false
+      example: "192.0.2.11"
+      selector:
+        text:
+
+put_card:
+  name: Add or update card
+  description: Add or update an access card on one or all controllers. Optionally records the cardholder name in uhppote_cards.yaml.
+  fields:
+    card_id:
+      name: Card ID
+      description: Numeric Wiegand card ID.
+      required: true
+      example: 1000001
+      selector:
+        number:
+          min: 1
+          max: 4294967294
+          mode: box
+    name:
+      name: Cardholder name
+      description: Optional display name saved into uhppote_cards.yaml.
+      required: false
+      example: "Jane Doe"
+      selector:
+        text:
+    start_date:
+      name: Start date
+      description: Validity start date (YYYY-MM-DD). Defaults to today.
+      required: false
+      example: "2026-12-27"
+      selector:
+        text:
+    end_date:
+      name: End date
+      description: Validity end date (YYYY-MM-DD). Defaults to 2029-12-31.
+      required: false
+      example: "2029-12-31"
+      selector:
+        text:
+    doors:
+      name: Door permissions
+      description: Four permission bytes for doors 1-4 (1=allow 24/7, 0=deny, 2-254=time profile). Defaults to [1, 1, 1, 1].
+      required: false
+      example: "1,1,1,1"
+      selector:
+        object:
+    pin:
+      name: PIN
+      description: Optional 6-digit keypad PIN (0-999999). Defaults to 0 (no PIN).
+      required: false
+      default: 0
+      selector:
+        number:
+          min: 0
+          max: 999999
+          mode: box
+    controller:
+      name: Controller
+      description: Optional controller serial number, name, or IP. Omit to apply to all controllers.
+      required: false
+      selector:
+        text:
+
+delete_card:
+  name: Delete card
+  description: Remove an access card from one or all controllers.
+  fields:
+    card_id:
+      name: Card ID
+      description: Numeric Wiegand card ID to remove.
+      required: true
+      example: 1000001
+      selector:
+        number:
+          min: 1
+          max: 4294967294
+          mode: box
+    controller:
+      name: Controller
+      description: Optional controller serial number, name, or IP. Omit to remove from all controllers.
+      required: false
+      selector:
+        text:
+
+get_cards:
+  name: Get cards
+  description: Read active cards from one or all controllers (supports service response data).
+  fields:
+    controller:
+      name: Controller
+      description: Optional controller serial number, name, or IP. Omit to query all controllers.
+      required: false
+      selector:
+        text:
+
+sync_cards:
+  name: Sync cards between controllers
+  description: Copy all cards from one controller to other configured controllers. Does not delete extra cards unless delete_missing is true.
+  fields:
+    source_controller:
+      name: Source controller
+      description: Serial number, name, or IP of the authoritative controller.
+      required: true
+      example: "192.0.2.10"
+      selector:
+        text:
+    target_controllers:
+      name: Target controllers
+      description: Optional list (or comma-separated string) of target controllers. Omit to sync to all other controllers.
+      required: false
+      selector:
+        object:
+    delete_missing:
+      name: Delete missing cards
+      description: Remove cards on target controllers that are absent from the source controller. Defaults to false.
+      required: false
+      default: false
+      selector:
+        boolean:
+
+export_cards:
+  name: Export cards to YAML
+  description: Read cards from a controller and merge into /config/uhppote_cards.yaml without overwriting existing names.
+  fields:
+    source_controller:
+      name: Source controller
+      description: Optional serial number, name, or IP. Omit to use the first configured controller.
+      required: false
+      selector:
+        text:

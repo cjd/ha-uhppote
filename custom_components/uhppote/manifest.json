@@ -1,0 +1,12 @@
+{
+  "domain": "uhppote",
+  "name": "UHPPOTE Access Control",
+  "codeowners": ["@cjd"],
+  "config_flow": true,
+  "documentation": "https://github.com/cjd/ha-uhppote",
+  "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/cjd/ha-uhppote/issues",
+  "loggers": ["custom_components.uhppote"],
+  "requirements": [],
+  "version": "0.1.0"
+}

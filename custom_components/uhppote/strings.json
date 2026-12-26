@@ -1,0 +1,83 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Add UHPPOTE Access Controller",
+        "description": "Choose how to add your 4-door UHPPOTE / WGACCESS controller.",
+        "menu_options": {
+          "discover": "Discover controllers on LAN",
+          "manual": "Add controller by IP address"
+        }
+      },
+      "discover": {
+        "title": "Select Discovered Controller",
+        "description": "Select a controller found on the local network (verified over direct unicast UDP).",
+        "data": {
+          "serial": "Controller"
+        }
+      },
+      "manual": {
+        "title": "Connect by IP Address",
+        "description": "Enter the controller IP address and UDP port (default 60000).",
+        "data": {
+          "host": "IP address",
+          "port": "UDP port",
+          "name": "Controller name (optional)"
+        }
+      },
+      "doors": {
+        "title": "Configure Controller & Doors",
+        "description": "Controller {host} (SN {serial}, firmware v{firmware}). Active doors from recent history are pre-selected.",
+        "data": {
+          "name": "Controller name",
+          "enabled_doors": "Enabled door channels",
+          "door_1_name": "Door 1 name",
+          "door_2_name": "Door 2 name",
+          "door_3_name": "Door 3 name",
+          "door_4_name": "Door 4 name",
+          "poll_interval": "Poll interval (seconds)",
+          "auto_clock_sync": "Automatically sync clock when drifted or invalid",
+          "clock_drift_threshold": "Clock drift sync threshold (seconds)"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Could not reach a UHPPOTE controller at that address.",
+      "discovery_failed": "LAN broadcast discovery failed."
+    },
+    "abort": {
+      "already_configured": "This controller is already configured.",
+      "no_devices_found": "No unconfigured UHPPOTE controllers were found on the LAN."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "UHPPOTE Controller Options",
+        "description": "Update enabled door channels, friendly names, polling interval, and clock sync settings.",
+        "data": {
+          "enabled_doors": "Enabled door channels",
+          "door_1_name": "Door 1 name",
+          "door_2_name": "Door 2 name",
+          "door_3_name": "Door 3 name",
+          "door_4_name": "Door 4 name",
+          "poll_interval": "Poll interval (seconds)",
+          "auto_clock_sync": "Automatically sync clock when drifted or invalid",
+          "clock_drift_threshold": "Clock drift sync threshold (seconds)"
+        }
+      }
+    }
+  },
+  "entity": {
+    "select": {
+      "door_mode": {
+        "name": "Door mode",
+        "state": {
+          "controlled": "Controlled",
+          "normally_open": "Normally open",
+          "normally_closed": "Normally closed"
+        }
+      }
+    }
+  }
+}
